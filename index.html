@@ -210,7 +210,7 @@
 
   <!-- ═══ SECTION: OBJECTIVE SIGNALS ═══ -->
   <div class="section">
-    <div class="section-title">📡 客观信号（自动采集）<span style="font-weight:400;font-size:0.75em;color:var(--muted);margin-left:8px;">点击"刷新数据"自动获取最新值</span></div>
+    <div class="section-title">📡 实时数据<span style="font-weight:400;font-size:0.75em;color:var(--muted);margin-left:8px;">点击"刷新数据"自动拉取最新行情</span></div>
     <div class="signal-grid" id="auto-signals">
       <!-- Filled by JS -->
     </div>
@@ -218,7 +218,7 @@
 
   <!-- ═══ SECTION: SUBJECTIVE SIGNALS ═══ -->
   <div class="section">
-    <div class="section-title">🧠 主观判断（需你手动判断）<span style="font-weight:400;font-size:0.75em;color:var(--muted);margin-left:8px;">每月花10分钟</span></div>
+    <div class="section-title">🧠 综合信息抓取与推导<span style="font-weight:400;font-size:0.75em;color:var(--muted);margin-left:8px;">逻辑推导 + 基准值，无需手动输入</span></div>
     <div class="subj-grid" id="subj-signals">
       <!-- Filled by JS -->
     </div>
@@ -560,36 +560,46 @@ function setCache(key, val) {
 // ═══════════════════════════════════════════
 // RENDER
 // ═══════════════════════════════════════════
+function renderSignalCard(sig, data) {
+  const card = document.createElement('div');
+  card.className = 'signal-card';
+  let cls = 'pending', numCls = 'pending', tagCls = 'pending', tagText = '待获取';
+  if (data) {
+    cls = data.direction; numCls = data.direction; tagCls = data.direction; tagText = data.label;
+  }
+  card.classList.add(cls);
+  const catBadge = sig.cat === 'derive' ? '<span style="font-size:0.6em;background:#e8e0f0;color:#6b4c8a;padding:1px 6px;border-radius:8px;margin-left:4px;">推导</span>' :
+                   sig.cat === 'hardcoded' ? '<span style="font-size:0.6em;background:#ffe8d0;color:#b8680b;padding:1px 6px;border-radius:8px;margin-left:4px;">基准值</span>' :
+                   '<span style="font-size:0.6em;background:#e0f0e8;color:#1a7a1a;padding:1px 6px;border-radius:8px;margin-left:4px;">实时</span>';
+  card.innerHTML = `
+    <div class="signal-info">
+      <div class="signal-id">${sig.id}${catBadge}</div>
+      <div class="signal-name">${sig.name}</div>
+      <div class="signal-source">${sig.source}</div>
+    </div>
+    <div class="signal-value">
+      <div class="signal-number ${numCls}">${data ? data.value : '--'}</div>
+      <span class="signal-tag ${tagCls}">${tagText}</span>
+    </div>
+  `;
+  return card;
+}
+
 function renderAutoSignals() {
-  const container = document.getElementById('auto-signals');
-  container.innerHTML = '';
+  // Split into two containers
+  const autoContainer = document.getElementById('auto-signals');
+  const subjContainer = document.getElementById('subj-signals');
+  autoContainer.innerHTML = '';
+  subjContainer.innerHTML = '';
 
   for (const sig of AUTO_SIGNALS) {
     const data = store.autoSignals[sig.id];
-    const card = document.createElement('div');
-    card.className = 'signal-card';
-
-    let cls = 'pending', numCls = 'pending', tagCls = 'pending', tagText = '待获取';
-    if (data) {
-      cls = data.direction; numCls = data.direction; tagCls = data.direction; tagText = data.label;
+    const card = renderSignalCard(sig, data);
+    if (sig.cat === 'fetch') {
+      autoContainer.appendChild(card);
+    } else {
+      subjContainer.appendChild(card);
     }
-
-    card.classList.add(cls);
-    const catBadge = sig.cat === 'derive' ? '<span style="font-size:0.6em;background:#e8e0f0;color:#6b4c8a;padding:1px 6px;border-radius:8px;margin-left:4px;">推导</span>' :
-                     sig.cat === 'hardcoded' ? '<span style="font-size:0.6em;background:#ffe8d0;color:#b8680b;padding:1px 6px;border-radius:8px;margin-left:4px;">基准值</span>' :
-                     sig.cat === 'fetch' ? '<span style="font-size:0.6em;background:#e0f0e8;color:#1a7a1a;padding:1px 6px;border-radius:8px;margin-left:4px;">实时</span>' : '';
-    card.innerHTML = `
-      <div class="signal-info">
-        <div class="signal-id">${sig.id}${catBadge}</div>
-        <div class="signal-name">${sig.name}</div>
-        <div class="signal-source">${sig.source}</div>
-      </div>
-      <div class="signal-value">
-        <div class="signal-number ${numCls}">${data ? data.value : '--'}</div>
-        <span class="signal-tag ${tagCls}">${tagText}</span>
-      </div>
-    `;
-    container.appendChild(card);
   }
 }
 
@@ -600,21 +610,12 @@ function deriveAllSignals() {
       if (derived) store.autoSignals[sig.id] = derived;
     }
   }
-  // Track previous gold price for ETF flow calculation
   const gold = store.autoSignals['GOLD'];
-  if (gold && !gold._prevPrice) {
-    // On first load, use current price as prev; subsequent loads use stored
-    gold._prevPrice = gold.number;
-  }
+  if (gold && !gold._prevPrice) gold._prevPrice = gold.number;
 }
 
 function renderSubjSignals() {
-  // No manual inputs — all signals are automated
-  document.getElementById('subj-signals').innerHTML = `
-    <div style="grid-column:1/-1;text-align:center;color:var(--muted);padding:16px;font-size:0.85em;">
-      ✅ 全部12个信号已自动化。绿色「实时」= 直接拉取，紫色「推导」= 逻辑计算，橙色「基准值」= 最新已知数据。
-    </div>
-  `;
+  // Signals rendered by renderAutoSignals() — fetch signals in #auto-signals, derived in #subj-signals
 }
 
 function renderBottomSignals() {
@@ -798,8 +799,21 @@ function generateConclusion(sv, lv, mc, bc, sb, sbl, lb, lbl) {
   if (sv === '矛盾') watchItems.push('观察短期信号哪一方先突破（若利空消退则关注做多机会）');
   if (sv === '偏利多' && lv !== '偏利多') watchItems.push('警惕反弹是否为假突破，需要长期信号确认');
   if (lv === '偏利多') watchItems.push('关注WGC季度央行购金报告、美联储措辞是否转鸽');
-  watchItems.push('每月固定日期填写观测表，不因单日涨跌改变判断');
+  watchItems.push('不因单日涨跌改变长期判断');
   parts.push(`<strong>下一步关注：</strong>${watchItems.join('；')}。`);
+
+  // 6. Plain-language verdict — the "so what?"
+  let plainVerdict = '';
+  switch(mc) {
+    case '牛市': plainVerdict = '一句话：现在是买入黄金的好时机，每次回调都是上车机会。但别一把梭，分批买。'; break;
+    case '有底的下跌': plainVerdict = '一句话：现在别急着抄底。利空还没出尽，但大跌空间也有限。先小额定投，等短期信号转暖再加大力度。'; break;
+    case '震荡蓄力': plainVerdict = '一句话：方向快明朗了，再等等。现在进去容易被来回打脸，等信号统一了再动手。'; break;
+    case '熊市': plainVerdict = '一句话：现在不是买黄金的时候。现金放银行吃利息更划算。等底部信号出现再说。'; break;
+    case '反弹陷阱': plainVerdict = '一句话：别追。这是熊市里的死猫跳，不是反转。手上有黄金的趁反弹减仓。'; break;
+    case '观望': plainVerdict = '一句话：什么都看不清的时候，不动就是最好的操作。管住手。'; break;
+    default: plainVerdict = '一句话：信号不明朗，按兵不动。不亏钱就是赚钱。'; break;
+  }
+  parts.push(`<div style="margin-top:12px;padding:12px 16px;background:#fdf8f0;border:2px solid var(--gold);border-radius:8px;font-size:1.05em;font-weight:700;color:#1a1a1a;">${plainVerdict}</div>`);
 
   txt.innerHTML = parts.map(p => `<p style="margin:4px 0;">${p}</p>`).join('');
 }
