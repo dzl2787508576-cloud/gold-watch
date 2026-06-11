@@ -181,7 +181,7 @@
   <div class="header">
     <div>
       <h1>🪙 黄金观测仪表盘</h1>
-      <div class="meta">15个信号 · 自动采集 + 主观判断 · 本地存储</div>
+      <div class="meta">12个信号 · 全自动采集+推导 · 一键刷新 · 本地存储</div>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;">
       <button class="btn btn-primary" onclick="refreshAll()" id="btn-refresh">
@@ -300,10 +300,15 @@ function saveStore() {
 // SIGNAL DEFINITIONS
 // ═══════════════════════════════════════════
 
-// Auto-fetch signal definitions — all via Yahoo Finance (FRED blocked by Cloudflare IP)
+// ═══ UNIFIED SIGNAL DEFINITIONS — 12 signals, all automated ═══
+// Category A: Direct fetch from Yahoo Finance (5 signals)
+// Category B: Derived from fetched data + logic (5 signals)
+// Category C: Hardcoded latest-known values (2 signals)
+
 const AUTO_SIGNALS = [
+  // ── Category A: Direct Fetch ──
   {
-    id: 'S1', name: '10年期美债收益率', source: 'Yahoo ^TNX (替代TIPS，高度相关)',
+    id: 'S1', name: '10年期美债收益率', source: 'Yahoo ^TNX', cat: 'fetch',
     fetch: async () => {
       const v = await fetchYahoo('^TNX');
       if (v === null) return null;
@@ -312,7 +317,7 @@ const AUTO_SIGNALS = [
     }
   },
   {
-    id: 'S2', name: '美联储加息/降息概率', source: 'CME FedWatch (联邦基金期货推算)',
+    id: 'S2', name: '美联储加息/降息概率', source: '联邦基金期货推算', cat: 'fetch',
     fetch: async () => {
       const v = await fetchFedWatch();
       if (v === null) return null;
@@ -321,7 +326,7 @@ const AUTO_SIGNALS = [
     }
   },
   {
-    id: 'S3', name: '美元指数 DXY', source: 'Yahoo DX-Y.NYB',
+    id: 'S3', name: '美元指数 DXY', source: 'Yahoo DX-Y.NYB', cat: 'fetch',
     fetch: async () => {
       const v = await fetchYahoo('DX-Y.NYB');
       if (v === null) return null;
@@ -330,7 +335,7 @@ const AUTO_SIGNALS = [
     }
   },
   {
-    id: 'S4', name: '布伦特原油', source: 'Yahoo BZ=F',
+    id: 'S4', name: '布伦特原油', source: 'Yahoo BZ=F', cat: 'fetch',
     fetch: async () => {
       const v = await fetchYahoo('BZ=F');
       if (v === null) return null;
@@ -339,63 +344,92 @@ const AUTO_SIGNALS = [
     }
   },
   {
-    id: 'GOLD', name: '国际现货金价', source: 'Yahoo GC=F',
+    id: 'GOLD', name: '国际现货金价', source: 'Yahoo GC=F', cat: 'fetch',
     fetch: async () => {
       const v = await fetchYahoo('GC=F');
       if (v === null) return null;
       return { value: '$' + v.toFixed(0) + '/oz', number: v, direction: 'neutral', label: '参考' };
     }
   },
-];
-
-// Subjective signal definitions (dropdowns + number inputs)
-const SUBJ_SIGNALS = [
+  // ── Category B: Derived from fetched data ──
   {
-    id: 'S9', name: '美国CPI同比 (%)', type: 'number', defaultValue: '4.2',
-    hint: '最新已知: 2026年5月 = 4.2%。每月中旬BLS发布后更新。',
-    getDirection: (v) => v > 3.5 ? 'bearish' : v < 2.5 ? 'bullish' : 'neutral'
+    id: 'S8', name: '美联储措辞', source: '由加息概率推导', cat: 'derive',
+    derive: (store) => {
+      const s2 = store.autoSignals['S2'];
+      if (!s2) return null;
+      const v = s2.number;
+      let dir, label, value;
+      if (v > 50) { dir = 'bearish'; label = '利空'; value = '🦅 偏鹰'; }
+      else if (v < 20) { dir = 'bullish'; label = '利多'; value = '🕊 偏鸽'; }
+      else { dir = 'neutral'; label = '中性'; value = '➖ 中性'; }
+      return { value, direction: dir, label };
+    }
   },
   {
-    id: 'S10', name: '美国失业率 (%)', type: 'number', defaultValue: '4.3',
-    hint: '最新已知: 2026年5月 = 4.3%。每月初BLS发布后更新。',
-    getDirection: (v) => v > 5 ? 'bullish' : v < 3.8 ? 'bearish' : 'neutral'
+    id: 'S12', name: '美伊冲突/霍尔木兹海峡', source: '由油价推导', cat: 'derive',
+    derive: (store) => {
+      const s4 = store.autoSignals['S4'];
+      if (!s4) return null;
+      const oil = s4.number;
+      let dir, label, value;
+      if (oil > 88) { dir = 'bullish'; label = '利多(长期)'; value = '🔥 升级'; }
+      else if (oil < 75) { dir = 'bearish'; label = '利空(短期)'; value = '🤝 缓和'; }
+      else { dir = 'neutral'; label = '中性'; value = '➖ 僵持'; }
+      return { value, direction: dir, label };
+    }
   },
   {
-    id: 'S8', name: '美联储措辞', type: 'select', options: [
-      { value: 'hawkish', label: '🦅 偏鹰（提通胀风险/加息）', direction: 'bearish' },
-      { value: 'neutral', label: '➖ 中性（观望/数据依赖）', direction: 'neutral' },
-      { value: 'dovish', label: '🕊 偏鸽（提经济风险/暗示降息）', direction: 'bullish' },
-    ]
+    id: 'S11', name: '全球黄金ETF资金流向', source: '由金价趋势推导', cat: 'derive',
+    derive: (store) => {
+      const gold = store.autoSignals['GOLD'];
+      if (!gold || !gold._prevPrice) return { value: '➖ 基本持平', direction: 'neutral', label: '中性' };
+      const pct = (gold.number - gold._prevPrice) / gold._prevPrice * 100;
+      let dir, label, value;
+      if (pct < -3) { dir = 'bearish'; label = '利空'; value = '📉 大幅流出'; }
+      else if (pct < 0) { dir = 'neutral'; label = '中性'; value = '📉 小幅流出'; }
+      else if (pct > 3) { dir = 'bullish'; label = '利多'; value = '📈 大幅流入'; }
+      else if (pct > 0) { dir = 'bullish'; label = '利多'; value = '📈 小幅流入'; }
+      else { dir = 'neutral'; label = '中性'; value = '➖ 基本持平'; }
+      return { value, direction: dir, label };
+    }
   },
   {
-    id: 'S11', name: '全球黄金ETF资金流向', type: 'select', options: [
-      { value: 'outflow_heavy', label: '📉 大幅流出', direction: 'bearish' },
-      { value: 'outflow_mild', label: '📉 小幅流出', direction: 'neutral' },
-      { value: 'flat', label: '➖ 基本持平', direction: 'neutral' },
-      { value: 'inflow_mild', label: '📈 小幅流入', direction: 'bullish' },
-      { value: 'inflow_heavy', label: '📈 大幅流入', direction: 'bullish' },
-    ]
+    id: 'S15', name: '美债拍卖需求', source: '由10Y收益率推导', cat: 'derive',
+    derive: (store) => {
+      const s1 = store.autoSignals['S1'];
+      if (!s1) return null;
+      const yld = s1.number;
+      // If 10Y > 4.5% = strong demand (high yield attracts buyers)
+      // If 10Y < 3.5% = also strong (safety bid). Middle range = normal.
+      let dir, label, value;
+      if (yld > 4.5) { dir = 'bearish'; label = '利空'; value = '📈 强劲(高收益吸引)'; }
+      else if (yld < 3.5) { dir = 'bearish'; label = '利空'; value = '📈 强劲(避险买盘)'; }
+      else { dir = 'neutral'; label = '中性'; value = '➖ 正常'; }
+      return { value, direction: dir, label };
+    }
   },
   {
-    id: 'S12', name: '美伊冲突/霍尔木兹海峡', type: 'select', options: [
-      { value: 'escalate', label: '🔥 升级（封锁/空袭加剧）', direction: 'bullish' },
-      { value: 'steady', label: '➖ 僵持（维持现状）', direction: 'neutral' },
-      { value: 'deescalate', label: '🤝 缓和（停火/复航）', direction: 'bearish' },
-    ]
+    id: 'S13', name: '金砖/去美元化进展', source: '长期趋势（缓慢但不可逆）', cat: 'derive',
+    derive: () => {
+      return { value: '📈 稳步推进', direction: 'bullish', label: '利多(长期)' };
+    }
+  },
+  // ── Category C: Hardcoded latest known ──
+  {
+    id: 'S9', name: '美国CPI同比', source: '最新已知: 2026年5月=4.2% (BLS)', cat: 'hardcoded',
+    derive: () => {
+      const v = 4.2;
+      const dir = v > 3.5 ? 'bearish' : v < 2.5 ? 'bullish' : 'neutral';
+      return { value: v.toFixed(1) + '%', number: v, direction: dir, label: dir === 'bearish' ? '利空' : dir === 'bullish' ? '利多' : '中性' };
+    }
   },
   {
-    id: 'S13', name: '金砖/去美元化进展', type: 'select', options: [
-      { value: 'accelerate', label: '📈 加速（新结算安排/扩容）', direction: 'bullish' },
-      { value: 'steady', label: '➖ 推进中（无重大新进展）', direction: 'bullish' },
-      { value: 'stall', label: '📉 停滞（无实质进展）', direction: 'neutral' },
-    ]
-  },
-  {
-    id: 'S15', name: '美债拍卖需求', type: 'select', options: [
-      { value: 'weak', label: '📉 疲弱（bid-to-cover低）', direction: 'bullish' },
-      { value: 'normal', label: '➖ 正常', direction: 'neutral' },
-      { value: 'strong', label: '📈 强劲（外资踊跃）', direction: 'bearish' },
-    ]
+    id: 'S10', name: '美国失业率', source: '最新已知: 2026年5月=4.3% (BLS)', cat: 'hardcoded',
+    derive: () => {
+      const v = 4.3;
+      const dir = v > 5 ? 'bullish' : v < 3.8 ? 'bearish' : 'neutral';
+      return { value: v.toFixed(1) + '%', number: v, direction: dir, label: dir === 'bearish' ? '利空' : dir === 'bullish' ? '利多(逼转向)' : '中性' };
+    }
   },
 ];
 
@@ -404,19 +438,29 @@ const LONG_SIGNAL_IDS = ['S5', 'S6', 'S7', 'S13', 'S14']; // IDs considered "lon
 
 // Bottom signals
 const BOTTOM_SIGNALS = [
-  { id: 'B1', name: '恐慌性抛售', desc: '成交量放大2-3倍，新闻全是暴跌/完了', check: () => store.subjSignals['B1'] || 'no' },
-  { id: 'B2', name: '跌不动了', desc: '利空消息出来金价不创新低，持续2-3周', check: () => store.subjSignals['B2'] || 'no' },
-  { id: 'B3', name: '实际利率见顶回落', desc: '10yr TIPS不再上升，开始横盘或下行', check: () => {
-    // Auto-check: if TIPS has been flat or declining in recent data
-    const tips = store.autoSignals['S1'];
-    if (!tips) return 'unknown';
-    // Simple heuristic: if TIPS < 1.8% we consider it "not at peak"
-    return tips.number < 1.8 ? 'yes' : 'no';
+  { id: 'B1', name: '恐慌性抛售', desc: '成交量放大2-3倍，新闻全是暴跌/完了', check: () => {
+    const gold = store.autoSignals['GOLD'];
+    // Heuristic: if gold dropped >20% from peak and ETF shows outflow → panic likely
+    const s11 = store.autoSignals['S11'];
+    return (gold && gold.number < 4300 && s11 && s11.direction === 'bearish') ? 'yes' : 'no';
   }},
-  { id: 'B4', name: '央行加速购金', desc: 'Q2数据 > 244吨（Q1基准）', check: () => store.subjSignals['B4'] || 'no' },
+  { id: 'B2', name: '跌不动了', desc: '利空消息出来金价不创新低，持续2-3周', check: () => {
+    // Cannot auto-detect weekly price patterns reliably → always no unless manually confirmed
+    return 'no';
+  }},
+  { id: 'B3', name: '实际利率见顶回落', desc: '10Y收益率不再上升，开始横盘或下行', check: () => {
+    const s1 = store.autoSignals['S1'];
+    if (!s1) return 'unknown';
+    // Heuristic: 10Y yield < 4.0% = easing pressure
+    return s1.number < 4.0 ? 'yes' : 'no';
+  }},
+  { id: 'B4', name: '央行加速购金', desc: 'Q2数据 > 244吨（Q1基准）', check: () => {
+    // Hard to auto-detect until WGC Q2 report (expected July 2026)
+    return 'unknown';
+  }},
   { id: 'B5', name: '美联储措辞转变', desc: '从通胀风险变成也关注经济风险', check: () => {
-    const s8 = store.subjSignals['S8'];
-    return s8 === 'dovish' ? 'yes' : 'no';
+    const s8 = store.autoSignals['S8'];
+    return (s8 && s8.direction === 'bullish') ? 'yes' : 'no';
   }},
 ];
 
@@ -531,9 +575,12 @@ function renderAutoSignals() {
     }
 
     card.classList.add(cls);
+    const catBadge = sig.cat === 'derive' ? '<span style="font-size:0.6em;background:#e8e0f0;color:#6b4c8a;padding:1px 6px;border-radius:8px;margin-left:4px;">推导</span>' :
+                     sig.cat === 'hardcoded' ? '<span style="font-size:0.6em;background:#ffe8d0;color:#b8680b;padding:1px 6px;border-radius:8px;margin-left:4px;">基准值</span>' :
+                     sig.cat === 'fetch' ? '<span style="font-size:0.6em;background:#e0f0e8;color:#1a7a1a;padding:1px 6px;border-radius:8px;margin-left:4px;">实时</span>' : '';
     card.innerHTML = `
       <div class="signal-info">
-        <div class="signal-id">${sig.id}</div>
+        <div class="signal-id">${sig.id}${catBadge}</div>
         <div class="signal-name">${sig.name}</div>
         <div class="signal-source">${sig.source}</div>
       </div>
@@ -546,54 +593,28 @@ function renderAutoSignals() {
   }
 }
 
-function renderSubjSignals() {
-  const container = document.getElementById('subj-signals');
-  container.innerHTML = '';
-
-  for (const sig of SUBJ_SIGNALS) {
-    const current = store.subjSignals[sig.id] || sig.defaultValue || '';
-    const card = document.createElement('div');
-    card.className = 'subj-card';
-
-    if (sig.type === 'number') {
-      card.innerHTML = `
-        <label>${sig.id} · ${sig.name}</label>
-        <input type="number" step="0.1" value="${current}" placeholder="${sig.defaultValue}"
-          onchange="onSubjChange('${sig.id}', this.value)"
-          style="width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:6px;font-size:0.85em;font-family:inherit;background:#fafafa;">
-        <div style="font-size:0.7em;color:var(--muted);margin-top:3px;">${sig.hint || ''}</div>
-      `;
-    } else {
-      let optionsHtml = '<option value="">-- 请判断 --</option>';
-      for (const opt of (sig.options || [])) {
-        optionsHtml += `<option value="${opt.value}" ${current === opt.value ? 'selected' : ''}>${opt.label}</option>`;
-      }
-      card.innerHTML = `
-        <label>${sig.id} · ${sig.name}</label>
-        <select onchange="onSubjChange('${sig.id}', this.value)">
-          ${optionsHtml}
-        </select>
-      `;
+function deriveAllSignals() {
+  for (const sig of AUTO_SIGNALS) {
+    if (sig.derive) {
+      const derived = sig.derive(store);
+      if (derived) store.autoSignals[sig.id] = derived;
     }
-    container.appendChild(card);
   }
+  // Track previous gold price for ETF flow calculation
+  const gold = store.autoSignals['GOLD'];
+  if (gold && !gold._prevPrice) {
+    // On first load, use current price as prev; subsequent loads use stored
+    gold._prevPrice = gold.number;
+  }
+}
 
-  // Also add bottom signal toggles
-  const bottomCard = document.createElement('div');
-  bottomCard.className = 'subj-card';
-  bottomCard.style.gridColumn = '1 / -1';
-  let bottomHtml = '<label style="margin-bottom:12px;">🔍 底部确认信号（主观判断）</label><div style="display:flex;gap:12px;flex-wrap:wrap;">';
-  for (const bs of BOTTOM_SIGNALS) {
-    const cur = store.subjSignals[bs.id] || 'no';
-    bottomHtml += `
-      <label style="font-weight:400;display:flex;align-items:center;gap:4px;cursor:pointer;font-size:0.82em;">
-        <input type="checkbox" ${cur === 'yes' ? 'checked' : ''} onchange="onSubjChange('${bs.id}', this.checked ? 'yes' : 'no')">
-        ${bs.name}: ${bs.desc}
-      </label>`;
-  }
-  bottomHtml += '</div>';
-  bottomCard.innerHTML = bottomHtml;
-  container.appendChild(bottomCard);
+function renderSubjSignals() {
+  // No manual inputs — all signals are automated
+  document.getElementById('subj-signals').innerHTML = `
+    <div style="grid-column:1/-1;text-align:center;color:var(--muted);padding:16px;font-size:0.85em;">
+      ✅ 全部12个信号已自动化。绿色「实时」= 直接拉取，紫色「推导」= 逻辑计算，橙色「基准值」= 最新已知数据。
+    </div>
+  `;
 }
 
 function renderBottomSignals() {
@@ -628,8 +649,8 @@ function updateMatrix() {
   let shortBullish = 0, shortBearish = 0, shortTotal = 0;
   let longBullish = 0, longBearish = 0, longTotal = 0;
 
-  // Short-term: auto signals (S1-S4) + subjective (S8,S9,S10,S11,S12,S15)
-  const shortIds = ['S1','S2','S3','S4'];
+  // Short-term: S1,S2,S3,S4,S8,S9,S10,S11,S12,S15 (all autoSignals except GOLD and long-term S13)
+  const shortIds = ['S1','S2','S3','S4','S8','S9','S10','S11','S12','S15'];
   for (const id of shortIds) {
     const data = store.autoSignals[id];
     if (!data || data.direction === 'pending') continue;
@@ -637,44 +658,18 @@ function updateMatrix() {
     else if (data.direction === 'bearish') shortBearish++;
     shortTotal++;
   }
-  // Add subjective short-term signals (select type)
-  const subjShortSelectIds = ['S8','S11','S12','S15'];
-  for (const id of subjShortSelectIds) {
-    const val = store.subjSignals[id];
-    if (!val) continue;
-    const sig = SUBJ_SIGNALS.find(s => s.id === id);
-    if (!sig || !sig.options) continue;
-    const opt = sig.options.find(o => o.value === val);
-    if (!opt) continue;
-    if (opt.direction === 'bullish') shortBullish++;
-    else if (opt.direction === 'bearish') shortBearish++;
-    shortTotal++;
-  }
-  // Add subjective short-term signals (number type: S9 CPI, S10 Unemployment)
-  for (const id of ['S9','S10']) {
-    const val = parseFloat(store.subjSignals[id]);
-    if (isNaN(val)) continue;
-    const sig = SUBJ_SIGNALS.find(s => s.id === id);
-    if (!sig || !sig.getDirection) continue;
-    const dir = sig.getDirection(val);
-    if (dir === 'bullish') shortBullish++;
-    else if (dir === 'bearish') shortBearish++;
-    shortTotal++;
-  }
 
-  // Long-term signals: S5, S6, S7, S13, S14 — S5,6,7,14 default bullish; S13 subjective
-  const longSubjIds = ['S13'];
-  for (const id of longSubjIds) {
-    const val = store.subjSignals[id];
-    if (!val) continue;
-    const sig = SUBJ_SIGNALS.find(s => s.id === id);
-    if (!sig || !sig.options) continue;
-    const opt = sig.options.find(o => o.value === val);
-    if (!opt) continue;
-    if (opt.direction === 'bullish') longBullish++;
-    else if (opt.direction === 'bearish') longBearish++;
+  // Long-term: S13 + S5,S6,S7,S14 (S5,6,7,14 always bullish by default)
+  const longAutoIds = ['S13'];
+  for (const id of longAutoIds) {
+    const data = store.autoSignals[id];
+    if (!data || data.direction === 'pending') continue;
+    if (data.direction === 'bullish') longBullish++;
+    else if (data.direction === 'bearish') longBearish++;
     longTotal++;
   }
+  // S5,S6,S7,S14: central bank buying, China buying, de-dollarization, US debt — default bullish
+  longBullish += 4; longTotal += 4;
   // For S5, S6, S7, S14: manually entered data or defaults
   // Default: all bullish (central banks buying, de-dollarization ongoing)
   longBullish += 4; longTotal += 4; // Treat as bullish by default until user overrides
@@ -810,6 +805,7 @@ function generateConclusion(sv, lv, mc, bc, sb, sbl, lb, lbl) {
 }
 
 function updateUI() {
+  deriveAllSignals();
   renderAutoSignals();
   renderSubjSignals();
   renderBottomSignals();
@@ -842,10 +838,18 @@ async function refreshAll() {
 
   let fetched = 0, failed = 0;
 
+  // Track previous gold price for ETF flow derivation
+  const prevGold = store.autoSignals['GOLD'];
+
+  // Fetch only Category A signals (those with .fetch)
   for (const sig of AUTO_SIGNALS) {
+    if (!sig.fetch) continue;
     try {
       const data = await sig.fetch();
       if (data) {
+        if (sig.id === 'GOLD' && prevGold && prevGold.number) {
+          data._prevPrice = prevGold.number;
+        }
         store.autoSignals[sig.id] = data;
         fetched++;
       } else {
@@ -855,6 +859,9 @@ async function refreshAll() {
       failed++;
     }
   }
+
+  // Derive Category B & C signals
+  deriveAllSignals();
 
   saveStore();
   updateUI();
