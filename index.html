@@ -234,6 +234,10 @@
       <div class="ml">短期利多</div><div>反弹陷阱</div><div>谨慎乐观</div><div id="mat-c">牛市</div>
     </div>
     <p style="font-size:0.82em;color:var(--muted);margin-top:6px;" id="matrix-conclusion"></p>
+    <div id="auto-conclusion" style="margin-top:16px;padding:16px 20px;background:linear-gradient(135deg,#fdf8f0,#fff);border:1px solid var(--gold-light);border-radius:var(--radius);font-size:0.9em;line-height:1.8;display:none;">
+      <div style="font-weight:700;color:var(--gold);margin-bottom:8px;">🤖 自动生成分析</div>
+      <div id="auto-conclusion-text"></div>
+    </div>
   </div>
 
   <!-- ═══ SECTION: BOTTOM SIGNALS ═══ -->
@@ -736,7 +740,73 @@ function updateMatrix() {
   }
   document.getElementById('matrix-conclusion').textContent += ` | 底部信号：${bottomCount}/5`;
 
+  // Generate auto conclusion
+  generateConclusion(shortVerdict, longVerdict, matrixCell, bottomCount, shortBearish, shortBullish, longBearish, longBullish);
+
   return { shortVerdict, longVerdict, matrixCell, bottomCount };
+}
+
+function generateConclusion(sv, lv, mc, bc, sb, sbl, lb, lbl) {
+  const el = document.getElementById('auto-conclusion');
+  const txt = document.getElementById('auto-conclusion-text');
+  if (!el || !txt) return;
+  el.style.display = 'block';
+
+  const parts = [];
+
+  // 1. Signal summary
+  parts.push(`<strong>信号总览：</strong>短期面板 ${sb}个利空、${sbl}个利多（${sv}），长期面板 ${lb}个利空、${lbl}个利多（${lv}）。矩阵定位为<strong>「${mc}」</strong>。`);
+
+  // 2. Bottom signals
+  const bottomNames = [];
+  for (const bs of BOTTOM_SIGNALS) {
+    const st = bs.check();
+    if (st === 'yes') bottomNames.push(bs.name);
+  }
+  if (bottomNames.length > 0) {
+    parts.push(`底部确认信号 ${bc}/5 已触发：${bottomNames.join('、')}。`);
+  } else {
+    parts.push(`底部确认信号 ${bc}/5，尚未形成底部确认。`);
+  }
+
+  // 3. Matrix interpretation
+  const interpretations = {
+    '牛市': '短期和长期信号一致偏多，黄金处于趋势性上行阶段。每次回调都是加仓机会，但注意不要在连续暴涨后追高。',
+    '有底的下跌': '短期利空压制（利率高、美元强），但长期利多因素（央行购金、去美元化）提供底部支撑。当前是"等待"阶段——等短期利空消退后，长期利多会重新主导。适合小额定投，不适合重仓抄底。',
+    '震荡蓄力': '短期信号矛盾，长期偏多。多空正在拉锯，方向即将明朗。保持耐心，等信号收敛再行动。',
+    '熊市': '短期和长期信号一致偏空。实际利率上行 + 美元走强 + 央行买盘减弱，黄金处于趋势性下行阶段。当下远离黄金，现金为王。',
+    '反弹陷阱': '短期利多但长期偏空，这是熊市中的反弹而不是反转。不要追涨，趁反弹减仓。',
+    '脆弱下跌': '短期利空但长期信号矛盾。底部尚未确认，继续观察。',
+    '谨慎乐观': '短期利多但长期矛盾。有反弹动力但持续性存疑，轻仓参与。',
+    '弱下跌': '短期矛盾但长期偏空。阴跌概率大于暴跌，但趋势向下。',
+    '观望': '信号全面矛盾，没有任何方向性结论。这是最应该管住手的时候。',
+  };
+  const interp = interpretations[mc] || '信号尚不明朗，建议观望。';
+  parts.push(`<strong>走势解读：</strong>${interp}`);
+
+  // 4. Action suggestion
+  let action = '';
+  switch(mc) {
+    case '牛市': action = '可积极配置，回调加仓'; break;
+    case '有底的下跌': action = '小额定投，暂不重仓抄底'; break;
+    case '震荡蓄力': action = '保持耐心，等信号收敛'; break;
+    case '熊市': action = '远离黄金，现金为王'; break;
+    case '反弹陷阱': action = '不追涨，趁反弹减仓'; break;
+    default: action = '保持不动，继续观察'; break;
+  }
+  parts.push(`<strong>建议动作：</strong>${action}。`);
+
+  // 5. What to watch next
+  const watchItems = [];
+  if (bc < 2) watchItems.push('等待更多底部信号触发（尤其是"跌不动"和"实际利率拐头"）');
+  if (sv === '偏利空') watchItems.push('关注短期利空是否消退（10Y收益率是否回落、美元是否转弱）');
+  if (sv === '矛盾') watchItems.push('观察短期信号哪一方先突破（若利空消退则关注做多机会）');
+  if (sv === '偏利多' && lv !== '偏利多') watchItems.push('警惕反弹是否为假突破，需要长期信号确认');
+  if (lv === '偏利多') watchItems.push('关注WGC季度央行购金报告、美联储措辞是否转鸽');
+  watchItems.push('每月固定日期填写观测表，不因单日涨跌改变判断');
+  parts.push(`<strong>下一步关注：</strong>${watchItems.join('；')}。`);
+
+  txt.innerHTML = parts.map(p => `<p style="margin:4px 0;">${p}</p>`).join('');
 }
 
 function updateUI() {
