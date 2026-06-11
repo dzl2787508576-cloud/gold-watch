@@ -1,0 +1,976 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>黄金观测仪表盘</title>
+<style>
+  :root {
+    --gold: #b8860b; --gold-light: #f5e6c8; --gold-bg: #fdf8f0;
+    --red: #c0392b; --red-bg: #fdecea; --red-border: #f5c6cb;
+    --green: #1a7a1a; --green-bg: #e8f5e9; --green-border: #c3e6cb;
+    --amber: #856404; --amber-bg: #fff8e1; --amber-border: #ffeeba;
+    --text: #222; --muted: #777; --border: #e0d5c0;
+    --card: #fff; --bg: #faf7f2; --shadow: 0 1px 4px rgba(0,0,0,0.06);
+    --radius: 10px;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.6;
+    padding: 20px;
+  }
+  .dashboard { max-width: 1100px; margin: 0 auto; }
+
+  /* ── Header ── */
+  .header {
+    background: linear-gradient(135deg, #fff 0%, var(--gold-bg) 100%);
+    border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 22px 28px; margin-bottom: 18px;
+    display: flex; justify-content: space-between; align-items: center;
+    flex-wrap: wrap; gap: 12px;
+  }
+  .header h1 { font-size: 1.5em; color: var(--gold); }
+  .header .meta { color: var(--muted); font-size: 0.82em; }
+  .btn {
+    padding: 10px 22px; border: none; border-radius: 20px; cursor: pointer;
+    font-size: 0.9em; font-weight: 600; transition: all 0.15s;
+  }
+  .btn-primary { background: var(--gold); color: #fff; }
+  .btn-primary:hover { background: #9a6e0a; }
+  .btn-outline { background: #fff; color: var(--gold); border: 2px solid var(--gold); }
+  .btn-outline:hover { background: var(--gold-bg); }
+  .btn-sm { padding: 5px 14px; font-size: 0.78em; }
+
+  /* ── Status bar ── */
+  .status-bar {
+    background: #fff; border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 10px 20px; margin-bottom: 18px;
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 0.85em; color: var(--muted);
+  }
+  .status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+  .status-dot.ok { background: #4caf50; }
+  .status-dot.stale { background: #ff9800; }
+  .status-dot.error { background: #f44336; }
+
+  /* ── Section ── */
+  .section { margin-bottom: 18px; }
+  .section-title {
+    font-size: 1.1em; font-weight: 700; color: var(--text);
+    padding: 8px 0; margin-bottom: 10px;
+    border-bottom: 2px solid var(--gold);
+  }
+
+  /* ── Signal Grid ── */
+  .signal-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 12px;
+  }
+  .signal-card {
+    background: var(--card); border-radius: var(--radius); padding: 14px 16px;
+    border: 1px solid var(--border); box-shadow: var(--shadow);
+    display: flex; justify-content: space-between; align-items: center;
+    transition: border-color 0.2s;
+  }
+  .signal-card.bearish { border-left: 4px solid var(--red); }
+  .signal-card.bullish { border-left: 4px solid var(--green); }
+  .signal-card.neutral { border-left: 4px solid #f0ad4e; }
+  .signal-card.pending { border-left: 4px solid #aaa; }
+  .signal-info { flex: 1; }
+  .signal-id { font-size: 0.7em; color: var(--muted); font-weight: 600; letter-spacing: 0.5px; }
+  .signal-name { font-size: 0.9em; font-weight: 600; margin: 2px 0; }
+  .signal-source { font-size: 0.72em; color: var(--muted); }
+  .signal-value { text-align: right; min-width: 80px; }
+  .signal-number { font-size: 1.2em; font-weight: 700; }
+  .signal-number.bearish { color: var(--red); }
+  .signal-number.bullish { color: var(--green); }
+  .signal-number.neutral { color: var(--amber); }
+  .signal-number.pending { color: #aaa; }
+  .signal-tag {
+    display: inline-block; padding: 2px 10px; border-radius: 12px;
+    font-size: 0.72em; font-weight: 700; margin-top: 2px;
+  }
+  .signal-tag.bearish { background: var(--red-bg); color: var(--red); }
+  .signal-tag.bullish { background: var(--green-bg); color: var(--green); }
+  .signal-tag.neutral { background: var(--amber-bg); color: var(--amber); }
+  .signal-tag.pending { background: #eee; color: #999; }
+
+  /* ── Subjective panel ── */
+  .subj-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 12px;
+  }
+  .subj-card {
+    background: var(--card); border: 1px dashed var(--border); border-radius: var(--radius);
+    padding: 14px 16px;
+  }
+  .subj-card label {
+    display: block; font-weight: 600; font-size: 0.88em; margin-bottom: 6px;
+  }
+  .subj-card select, .subj-card textarea {
+    width: 100%; padding: 8px 10px; border: 1px solid var(--border);
+    border-radius: 6px; font-size: 0.85em; font-family: inherit;
+    background: #fafafa;
+  }
+  .subj-card textarea { height: 50px; resize: vertical; }
+
+  /* ── Matrix mini ── */
+  .matrix-mini {
+    display: grid; grid-template-columns: 100px repeat(3, 1fr); gap: 2px;
+    margin: 12px 0;
+  }
+  .matrix-mini div {
+    padding: 10px 6px; text-align: center; font-size: 0.8em;
+    border-radius: 4px;
+  }
+  .matrix-mini .mh { background: #444; color: #fff; font-weight: 700; }
+  .matrix-mini .ml { background: #f0f0f0; font-weight: 600; text-align: left; padding-left: 10px; }
+  .matrix-mini .active { outline: 3px solid var(--gold); outline-offset: -1px; font-weight: 800; z-index: 1; position: relative; }
+
+  /* ── Score bar ── */
+  .score-bar {
+    display: flex; gap: 8px; margin: 12px 0; font-size: 0.85em;
+  }
+  .score-item {
+    flex: 1; padding: 10px 14px; border-radius: 8px; text-align: center; font-weight: 600;
+  }
+  .score-item.bearish { background: var(--red-bg); color: var(--red); }
+  .score-item.bullish { background: var(--green-bg); color: var(--green); }
+  .score-item.neutral { background: var(--amber-bg); color: var(--amber); }
+
+  /* ── History table ── */
+  .history-table { width: 100%; border-collapse: collapse; font-size: 0.82em; margin-top: 12px; }
+  .history-table th, .history-table td {
+    padding: 7px 10px; text-align: center; border-bottom: 1px solid var(--border);
+  }
+  .history-table th { background: #fafafa; font-weight: 600; }
+
+  /* ── Footer ── */
+  .footer { text-align: center; color: var(--muted); font-size: 0.75em; margin-top: 24px; padding: 12px; }
+
+  /* ── Loading ── */
+  .loading { opacity: 0.6; pointer-events: none; }
+  .spinner {
+    display: inline-block; width: 14px; height: 14px; border: 2px solid #ddd;
+    border-top-color: var(--gold); border-radius: 50%; animation: spin 0.6s linear infinite;
+    margin-right: 6px; vertical-align: middle;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── Toast ── */
+  .toast {
+    position: fixed; bottom: 24px; right: 24px; padding: 12px 24px;
+    border-radius: 8px; color: #fff; font-weight: 600; font-size: 0.9em;
+    z-index: 999; animation: fadeInUp 0.3s ease;
+  }
+  @keyframes fadeInUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+  @media (max-width: 700px) {
+    .signal-grid, .subj-grid { grid-template-columns: 1fr; }
+    .header { flex-direction: column; text-align: center; }
+  }
+</style>
+</head>
+<body>
+<div class="dashboard">
+
+  <!-- ═══ HEADER ═══ -->
+  <div class="header">
+    <div>
+      <h1>🪙 黄金观测仪表盘</h1>
+      <div class="meta">15个信号 · 自动采集 + 主观判断 · 本地存储</div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button class="btn btn-primary" onclick="refreshAll()" id="btn-refresh">
+        <span id="spinner-refresh" style="display:none" class="spinner"></span>
+        刷新数据
+      </button>
+      <button class="btn btn-outline" onclick="saveSnapshot()">保存本月快照</button>
+    </div>
+  </div>
+
+  <!-- ═══ STATUS BAR ═══ -->
+  <div class="status-bar">
+    <span><span class="status-dot ok" id="status-dot"></span> 数据更新于：<strong id="last-updated">尚未获取</strong></span>
+    <span>国际金价：<strong id="gold-price">--</strong> /oz</span>
+    <span>短: <strong id="score-short">--</strong> | 长: <strong id="score-long">--</strong></span>
+  </div>
+
+  <!-- ═══ VERDICT BOX ═══ -->
+  <div class="section" id="verdict-box" style="display:none;">
+    <div class="score-bar">
+      <div class="score-item bearish" id="score-short-card">短期 --/10 利空 → 偏利空</div>
+      <div class="score-item bullish" id="score-long-card">长期 --/5 利多 → 偏利多</div>
+      <div class="score-item neutral" id="score-matrix-card">矩阵定位：--</div>
+    </div>
+  </div>
+
+  <!-- ═══ SECTION: OBJECTIVE SIGNALS ═══ -->
+  <div class="section">
+    <div class="section-title">📡 客观信号（自动采集）<span style="font-weight:400;font-size:0.75em;color:var(--muted);margin-left:8px;">点击"刷新数据"自动获取最新值</span></div>
+    <div class="signal-grid" id="auto-signals">
+      <!-- Filled by JS -->
+    </div>
+  </div>
+
+  <!-- ═══ SECTION: SUBJECTIVE SIGNALS ═══ -->
+  <div class="section">
+    <div class="section-title">🧠 主观判断（需你手动判断）<span style="font-weight:400;font-size:0.75em;color:var(--muted);margin-left:8px;">每月花10分钟</span></div>
+    <div class="subj-grid" id="subj-signals">
+      <!-- Filled by JS -->
+    </div>
+  </div>
+
+  <!-- ═══ SECTION: MATRIX ═══ -->
+  <div class="section">
+    <div class="section-title">🎯 判断矩阵（短期 × 长期）</div>
+    <div class="matrix-mini" id="matrix">
+      <div class="mh"></div><div class="mh">长期利空</div><div class="mh">长期矛盾</div><div class="mh">长期利多</div>
+      <div class="ml">短期利空</div><div>熊市</div><div>脆弱下跌</div><div id="mat-a">有底的下跌</div>
+      <div class="ml">短期矛盾</div><div>弱下跌</div><div>观望</div><div id="mat-b">震荡蓄力</div>
+      <div class="ml">短期利多</div><div>反弹陷阱</div><div>谨慎乐观</div><div id="mat-c">牛市</div>
+    </div>
+    <p style="font-size:0.82em;color:var(--muted);margin-top:6px;" id="matrix-conclusion"></p>
+  </div>
+
+  <!-- ═══ SECTION: BOTTOM SIGNALS ═══ -->
+  <div class="section">
+    <div class="section-title">🔍 底部确认信号</div>
+    <div class="signal-grid" id="bottom-signals">
+      <!-- Filled by JS -->
+    </div>
+  </div>
+
+  <!-- ═══ SECTION: HISTORY ═══ -->
+  <div class="section">
+    <div class="section-title">📊 历史快照</div>
+    <div style="overflow-x:auto;">
+      <table class="history-table" id="history-table">
+        <thead><tr><th>月份</th><th>金价</th><th>短期</th><th>长期</th><th>矩阵</th><th>底部勾</th><th>决定</th><th>反思</th><th>操作</th></tr></thead>
+        <tbody id="history-body"><tr><td colspan="9" style="color:var(--muted);padding:20px;">还没有保存过快照。点击"保存本月快照"开始记录。</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="footer">
+    数据缓存本地 · 刷新间隔建议 ≥24小时 · 此工具辅助判断，不构成投资建议
+  </div>
+</div>
+
+<!-- ═══ TOAST CONTAINER ═══ -->
+<div id="toast-container"></div>
+
+<script>
+// ═══════════════════════════════════════════
+// DATA STORE
+// ═══════════════════════════════════════════
+const STORE_KEY = 'gold_dashboard_data';
+const SNAPSHOTS_KEY = 'gold_dashboard_snapshots';
+
+let store = {
+  autoSignals: {},
+  subjSignals: {},
+  lastUpdated: null,
+};
+
+// Load from localStorage
+function loadStore() {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (raw) store = JSON.parse(raw);
+  } catch(e) { /* first run */ }
+  if (!store.autoSignals) store.autoSignals = {};
+  if (!store.subjSignals) store.subjSignals = {};
+}
+
+// Save to localStorage
+function saveStore() {
+  store.lastUpdated = new Date().toISOString();
+  localStorage.setItem(STORE_KEY, JSON.stringify(store));
+}
+
+// ═══════════════════════════════════════════
+// SIGNAL DEFINITIONS
+// ═══════════════════════════════════════════
+
+// Auto-fetch signal definitions
+const AUTO_SIGNALS = [
+  {
+    id: 'S1', name: '10年TIPS实际收益率', source: 'FRED DFII10',
+    fetch: async () => {
+      const v = await fetchFred('DFII10');
+      if (v === null) return null;
+      // >0.5% = bearish for gold
+      const dir = v > 1.5 ? 'bearish' : v > 0.5 ? 'neutral' : 'bullish';
+      return { value: v.toFixed(2) + '%', number: v, direction: dir, label: dir === 'bearish' ? '利空' : dir === 'bullish' ? '利多' : '中性' };
+    }
+  },
+  {
+    id: 'S2', name: '美联储加息/降息概率', source: 'CME FedWatch (取加息概率)',
+    fetch: async () => {
+      const v = await fetchFedWatch();
+      if (v === null) return null;
+      const dir = v.hikeProb > 50 ? 'bearish' : v.hikeProb < 20 ? 'bullish' : 'neutral';
+      return { value: `加息${v.hikeProb}% / 不动${v.holdProb}%`, number: v.hikeProb, direction: dir, label: dir === 'bearish' ? '利空' : dir === 'bullish' ? '利多' : '中性' };
+    }
+  },
+  {
+    id: 'S3', name: '美元指数 DXY', source: 'FRED DTWEXBGS',
+    fetch: async () => {
+      const v = await fetchFred('DTWEXBGS');
+      if (v === null) return null;
+      const dir = v > 130 ? 'bearish' : v < 115 ? 'bullish' : 'neutral';
+      return { value: v.toFixed(1), number: v, direction: dir, label: dir === 'bearish' ? '利空' : dir === 'bullish' ? '利多' : '中性' };
+    }
+  },
+  {
+    id: 'S4', name: '布伦特原油', source: 'Yahoo Finance BZ=F',
+    fetch: async () => {
+      const v = await fetchYahoo('BZ=F');
+      if (v === null) return null;
+      const dir = v > 85 ? 'bearish' : v < 70 ? 'bullish' : 'neutral';
+      return { value: '$' + v.toFixed(1), number: v, direction: dir, label: dir === 'bearish' ? '利空(推高通胀)' : dir === 'bullish' ? '利多(减压通胀)' : '中性' };
+    }
+  },
+  {
+    id: 'S9', name: '美国CPI同比', source: 'FRED CPIAUCSL (计算YoY)',
+    fetch: async () => {
+      const v = await fetchFredCPI();
+      if (v === null) return null;
+      const dir = v > 3.5 ? 'bearish' : v < 2.5 ? 'bullish' : 'neutral';
+      return { value: v.toFixed(1) + '%', number: v, direction: dir, label: dir === 'bearish' ? '利空' : dir === 'bullish' ? '利多' : '中性' };
+    }
+  },
+  {
+    id: 'S10', name: '美国失业率', source: 'FRED UNRATE',
+    fetch: async () => {
+      const v = await fetchFred('UNRATE');
+      if (v === null) return null;
+      const dir = v > 5 ? 'bullish' : v < 3.8 ? 'bearish' : 'neutral';
+      return { value: v.toFixed(1) + '%', number: v, direction: dir, label: dir === 'bearish' ? '利空' : dir === 'bullish' ? '利多(逼转向)' : '中性' };
+    }
+  },
+  {
+    id: 'GOLD', name: '国际现货金价', source: 'Yahoo Finance GC=F',
+    fetch: async () => {
+      const v = await fetchYahoo('GC=F');
+      if (v === null) return null;
+      return { value: '$' + v.toFixed(0) + '/oz', number: v, direction: 'neutral', label: '参考' };
+    }
+  },
+];
+
+// Subjective signal definitions
+const SUBJ_SIGNALS = [
+  {
+    id: 'S8', name: '美联储措辞', options: [
+      { value: 'hawkish', label: '🦅 偏鹰（提通胀风险/加息）', direction: 'bearish' },
+      { value: 'neutral', label: '➖ 中性（观望/数据依赖）', direction: 'neutral' },
+      { value: 'dovish', label: '🕊 偏鸽（提经济风险/暗示降息）', direction: 'bullish' },
+    ]
+  },
+  {
+    id: 'S11', name: '全球黄金ETF资金流向', options: [
+      { value: 'outflow_heavy', label: '📉 大幅流出', direction: 'bearish' },
+      { value: 'outflow_mild', label: '📉 小幅流出', direction: 'neutral' },
+      { value: 'flat', label: '➖ 基本持平', direction: 'neutral' },
+      { value: 'inflow_mild', label: '📈 小幅流入', direction: 'bullish' },
+      { value: 'inflow_heavy', label: '📈 大幅流入', direction: 'bullish' },
+    ]
+  },
+  {
+    id: 'S12', name: '美伊冲突/霍尔木兹海峡', options: [
+      { value: 'escalate', label: '🔥 升级（封锁/空袭加剧）', direction: 'bullish' },
+      { value: 'steady', label: '➖ 僵持（维持现状）', direction: 'neutral' },
+      { value: 'deescalate', label: '🤝 缓和（停火/复航）', direction: 'bearish' },
+    ]
+  },
+  {
+    id: 'S13', name: '金砖/去美元化进展', options: [
+      { value: 'accelerate', label: '📈 加速（新结算安排/扩容）', direction: 'bullish' },
+      { value: 'steady', label: '➖ 推进中（无重大新进展）', direction: 'bullish' },
+      { value: 'stall', label: '📉 停滞（无实质进展）', direction: 'neutral' },
+    ]
+  },
+  {
+    id: 'S15', name: '美债拍卖需求', options: [
+      { value: 'weak', label: '📉 疲弱（bid-to-cover低）', direction: 'bullish' },
+      { value: 'normal', label: '➖ 正常', direction: 'neutral' },
+      { value: 'strong', label: '📈 强劲（外资踊跃）', direction: 'bearish' },
+    ]
+  },
+];
+
+const LONG_SIGNAL_IDS = ['S5', 'S6', 'S7', 'S13', 'S14']; // IDs considered "long-term"
+// Note: S5, S6, S7, S14 are in the "manual data" category for now
+
+// Bottom signals
+const BOTTOM_SIGNALS = [
+  { id: 'B1', name: '恐慌性抛售', desc: '成交量放大2-3倍，新闻全是暴跌/完了', check: () => store.subjSignals['B1'] || 'no' },
+  { id: 'B2', name: '跌不动了', desc: '利空消息出来金价不创新低，持续2-3周', check: () => store.subjSignals['B2'] || 'no' },
+  { id: 'B3', name: '实际利率见顶回落', desc: '10yr TIPS不再上升，开始横盘或下行', check: () => {
+    // Auto-check: if TIPS has been flat or declining in recent data
+    const tips = store.autoSignals['S1'];
+    if (!tips) return 'unknown';
+    // Simple heuristic: if TIPS < 1.8% we consider it "not at peak"
+    return tips.number < 1.8 ? 'yes' : 'no';
+  }},
+  { id: 'B4', name: '央行加速购金', desc: 'Q2数据 > 244吨（Q1基准）', check: () => store.subjSignals['B4'] || 'no' },
+  { id: 'B5', name: '美联储措辞转变', desc: '从通胀风险变成也关注经济风险', check: () => {
+    const s8 = store.subjSignals['S8'];
+    return s8 === 'dovish' ? 'yes' : 'no';
+  }},
+];
+
+// ═══════════════════════════════════════════
+// DATA FETCHING
+// ═══════════════════════════════════════════
+const CACHE_TTL = 24 * 60 * 60 * 1000; // 24 hours
+
+async function fetchFred(seriesId) {
+  // Try cached first
+  const cacheKey = `fred_${seriesId}`;
+  const cached = getCache(cacheKey);
+  if (cached !== null) return cached;
+
+  try {
+    const today = new Date().toISOString().slice(0,10);
+    const weekAgo = new Date(Date.now() - 7*86400000).toISOString().slice(0,10);
+    const url = `https://fred.stlouisfed.org/graph/fredgraph.csv?id=${seriesId}&cosd=${weekAgo}&coed=${today}`;
+    const resp = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const text = await resp.text();
+    const lines = text.trim().split('\n');
+    if (lines.length < 2) throw new Error('No data rows');
+    // Last line is the latest observation
+    const lastLine = lines[lines.length - 1];
+    const parts = lastLine.split(',');
+    const val = parseFloat(parts[1]);
+    if (isNaN(val)) throw new Error('NaN value');
+    setCache(cacheKey, val);
+    return val;
+  } catch(e) {
+    console.warn(`FRED ${seriesId}:`, e.message);
+    return null;
+  }
+}
+
+async function fetchFredCPI() {
+  // CPIAUCSL is monthly; compute YoY change
+  const cacheKey = 'fred_cpi_yoy';
+  const cached = getCache(cacheKey);
+  if (cached !== null) return cached;
+
+  try {
+    // Get last 13 months of CPI data for YoY calculation
+    const url = 'https://fred.stlouisfed.org/graph/fredgraph.csv?id=CPIAUCSL&cosd=2025-01-01&coed=2026-12-31';
+    const resp = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const text = await resp.text();
+    const lines = text.trim().split('\n').filter(l => l && !l.startsWith('DATE,'));
+    if (lines.length < 13) throw new Error('Not enough CPI data');
+    // Each line: DATE,VALUE. Format: 2025-05-01,319.795
+    const data = lines.map(l => {
+      const [date, val] = l.split(',');
+      return { date: date.trim(), value: parseFloat(val) };
+    }).filter(d => !isNaN(d.value));
+
+    // Find pairs 12 months apart
+    // Sort by date
+    data.sort((a,b) => a.date.localeCompare(b.date));
+    // Take the last entry and the one ~12 months before
+    const last = data[data.length - 1];
+    const yearAgo = data.find(d => {
+      const dYear = parseInt(d.date.slice(0,4));
+      const dMonth = parseInt(d.date.slice(5,7));
+      const lYear = parseInt(last.date.slice(0,4));
+      const lMonth = parseInt(last.date.slice(5,7));
+      return (lYear - dYear) === 1 && dMonth === lMonth;
+    }) || data[data.length - 13]; // fallback: go back 13 entries
+
+    if (!yearAgo) throw new Error('No year-ago CPI');
+    const yoy = ((last.value - yearAgo.value) / yearAgo.value) * 100;
+    setCache(cacheKey, yoy);
+    return yoy;
+  } catch(e) {
+    console.warn('FRED CPI:', e.message);
+    return null;
+  }
+}
+
+async function fetchYahoo(symbol) {
+  const cacheKey = `yahoo_${symbol}`;
+  const cached = getCache(cacheKey);
+  if (cached !== null) return cached;
+
+  try {
+    const url = `https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?interval=1d&range=5d`;
+    const resp = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const json = await resp.json();
+    const result = json.chart?.result?.[0];
+    if (!result) throw new Error('No result');
+    const meta = result.meta;
+    const price = meta.regularMarketPrice;
+    if (!price || isNaN(price)) throw new Error('No price');
+    setCache(cacheKey, price);
+    return price;
+  } catch(e) {
+    console.warn(`Yahoo ${symbol}:`, e.message);
+    return null;
+  }
+}
+
+async function fetchFedWatch() {
+  const cacheKey = 'fedwatch';
+  const cached = getCache(cacheKey);
+  if (cached !== null) return cached;
+
+  try {
+    // Fetch 30-day Fed Funds futures from Yahoo Finance
+    // ZQN26 is the July 2026 contract (first after June FOMC)
+    const url = 'https://query1.finance.yahoo.com/v8/finance/chart/ZQN26.CBT?interval=1d&range=5d';
+    const resp = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const json = await resp.json();
+    const price = json.chart?.result?.[0]?.meta?.regularMarketPrice;
+    if (!price) throw new Error('No price');
+
+    // Implied rate = 100 - price
+    // Current rate = 3.50-3.75 (midpoint 3.625)
+    // If implied > current, market pricing hikes
+    const impliedRate = 100 - price;
+    const currentRate = 3.625;
+    const diff = impliedRate - currentRate;
+    // Each 25bps = 0.25
+    let hikeProb, holdProb, cutProb;
+    if (diff > 0.15) {
+      hikeProb = Math.min(95, Math.round(diff / 0.25 * 100));
+      holdProb = 100 - hikeProb;
+      cutProb = 0;
+    } else if (diff < -0.15) {
+      cutProb = Math.min(95, Math.round(Math.abs(diff) / 0.25 * 100));
+      holdProb = 100 - cutProb;
+      hikeProb = 0;
+    } else {
+      holdProb = 95;
+      hikeProb = 3;
+      cutProb = 2;
+    }
+
+    const result = { hikeProb, holdProb, cutProb };
+    setCache(cacheKey, result);
+    return result;
+  } catch(e) {
+    console.warn('FedWatch:', e.message);
+    // Fallback: return cached or null
+    return null;
+  }
+}
+
+// ═══════════════════════════════════════════
+// CACHE HELPERS
+// ═══════════════════════════════════════════
+function getCache(key) {
+  try {
+    const entry = JSON.parse(localStorage.getItem(`cache_${key}`));
+    if (entry && Date.now() - entry.ts < CACHE_TTL) return entry.val;
+  } catch(e) {}
+  return null;
+}
+
+function setCache(key, val) {
+  localStorage.setItem(`cache_${key}`, JSON.stringify({ val, ts: Date.now() }));
+}
+
+// ═══════════════════════════════════════════
+// RENDER
+// ═══════════════════════════════════════════
+function renderAutoSignals() {
+  const container = document.getElementById('auto-signals');
+  container.innerHTML = '';
+
+  for (const sig of AUTO_SIGNALS) {
+    const data = store.autoSignals[sig.id];
+    const card = document.createElement('div');
+    card.className = 'signal-card';
+
+    let cls = 'pending', numCls = 'pending', tagCls = 'pending', tagText = '待获取';
+    if (data) {
+      cls = data.direction; numCls = data.direction; tagCls = data.direction; tagText = data.label;
+    }
+
+    card.classList.add(cls);
+    card.innerHTML = `
+      <div class="signal-info">
+        <div class="signal-id">${sig.id}</div>
+        <div class="signal-name">${sig.name}</div>
+        <div class="signal-source">${sig.source}</div>
+      </div>
+      <div class="signal-value">
+        <div class="signal-number ${numCls}">${data ? data.value : '--'}</div>
+        <span class="signal-tag ${tagCls}">${tagText}</span>
+      </div>
+    `;
+    container.appendChild(card);
+  }
+}
+
+function renderSubjSignals() {
+  const container = document.getElementById('subj-signals');
+  container.innerHTML = '';
+
+  for (const sig of SUBJ_SIGNALS) {
+    const current = store.subjSignals[sig.id] || '';
+    const card = document.createElement('div');
+    card.className = 'subj-card';
+    let optionsHtml = '<option value="">-- 请判断 --</option>';
+    for (const opt of sig.options) {
+      optionsHtml += `<option value="${opt.value}" ${current === opt.value ? 'selected' : ''}>${opt.label}</option>`;
+    }
+    card.innerHTML = `
+      <label>${sig.id} · ${sig.name}</label>
+      <select onchange="onSubjChange('${sig.id}', this.value)">
+        ${optionsHtml}
+      </select>
+    `;
+    container.appendChild(card);
+  }
+
+  // Also add bottom signal toggles
+  const bottomCard = document.createElement('div');
+  bottomCard.className = 'subj-card';
+  bottomCard.style.gridColumn = '1 / -1';
+  let bottomHtml = '<label style="margin-bottom:12px;">🔍 底部确认信号（主观判断）</label><div style="display:flex;gap:12px;flex-wrap:wrap;">';
+  for (const bs of BOTTOM_SIGNALS) {
+    const cur = store.subjSignals[bs.id] || 'no';
+    bottomHtml += `
+      <label style="font-weight:400;display:flex;align-items:center;gap:4px;cursor:pointer;font-size:0.82em;">
+        <input type="checkbox" ${cur === 'yes' ? 'checked' : ''} onchange="onSubjChange('${bs.id}', this.checked ? 'yes' : 'no')">
+        ${bs.name}: ${bs.desc}
+      </label>`;
+  }
+  bottomHtml += '</div>';
+  bottomCard.innerHTML = bottomHtml;
+  container.appendChild(bottomCard);
+}
+
+function renderBottomSignals() {
+  const container = document.getElementById('bottom-signals');
+  container.innerHTML = '';
+
+  for (const bs of BOTTOM_SIGNALS) {
+    const status = bs.check();
+    let cls, icon;
+    if (status === 'yes') { cls = 'bullish'; icon = '✅ 已出现'; }
+    else if (status === 'no') { cls = 'bearish'; icon = '❌ 未出现'; }
+    else { cls = 'neutral'; icon = '⏳ 待确认'; }
+
+    const card = document.createElement('div');
+    card.className = `signal-card ${cls}`;
+    card.innerHTML = `
+      <div class="signal-info">
+        <div class="signal-id">${bs.id}</div>
+        <div class="signal-name">${bs.name}</div>
+        <div class="signal-source">${bs.desc}</div>
+      </div>
+      <div class="signal-value">
+        <div class="signal-number ${cls}" style="font-size:0.95em;">${icon}</div>
+      </div>
+    `;
+    container.appendChild(card);
+  }
+}
+
+function updateMatrix() {
+  // Calculate scores
+  let shortBullish = 0, shortBearish = 0, shortTotal = 0;
+  let longBullish = 0, longBearish = 0, longTotal = 0;
+
+  // Short-term: S1-S4 auto + S8-S12, S15 subj
+  const shortIds = ['S1','S2','S3','S4','S9','S10'];
+  for (const id of shortIds) {
+    const data = store.autoSignals[id];
+    if (!data || data.direction === 'pending') continue;
+    if (data.direction === 'bullish') shortBullish++;
+    else if (data.direction === 'bearish') shortBearish++;
+    shortTotal++;
+  }
+  // Add subjective short-term signals
+  const subjShortIds = ['S8','S11','S12','S15'];
+  for (const id of subjShortIds) {
+    const val = store.subjSignals[id];
+    if (!val) continue;
+    const sig = SUBJ_SIGNALS.find(s => s.id === id);
+    if (!sig) continue;
+    const opt = sig.options.find(o => o.value === val);
+    if (!opt) continue;
+    if (opt.direction === 'bullish') shortBullish++;
+    else if (opt.direction === 'bearish') shortBearish++;
+    shortTotal++;
+  }
+
+  // Long-term signals: S5, S6, S7, S13, S14
+  const longSubjIds = ['S13'];
+  for (const id of longSubjIds) {
+    const val = store.subjSignals[id];
+    if (!val) continue;
+    const sig = SUBJ_SIGNALS.find(s => s.id === id);
+    if (!sig) continue;
+    const opt = sig.options.find(o => o.value === val);
+    if (!opt) continue;
+    if (opt.direction === 'bullish') longBullish++;
+    else if (opt.direction === 'bearish') longBearish++;
+    longTotal++;
+  }
+  // For S5, S6, S7, S14: manually entered data or defaults
+  // Default: all bullish (central banks buying, de-dollarization ongoing)
+  longBullish += 4; longTotal += 4; // Treat as bullish by default until user overrides
+
+  const shortVerdict = shortBearish > shortBullish + 1 ? '偏利空' : shortBullish > shortBearish + 1 ? '偏利多' : '矛盾';
+  const longVerdict = longBearish > longBullish + 1 ? '偏利空' : longBullish > longBearish + 1 ? '偏利多' : '矛盾';
+
+  // Matrix position
+  let matrixCell;
+  if (shortVerdict === '偏利空' && longVerdict === '偏利多') matrixCell = '有底的下跌';
+  else if (shortVerdict === '偏利空' && longVerdict === '偏利空') matrixCell = '熊市';
+  else if (shortVerdict === '偏利空' && longVerdict === '矛盾') matrixCell = '脆弱下跌';
+  else if (shortVerdict === '偏利多' && longVerdict === '偏利多') matrixCell = '牛市';
+  else if (shortVerdict === '偏利多' && longVerdict === '偏利空') matrixCell = '反弹陷阱';
+  else if (shortVerdict === '偏利多' && longVerdict === '矛盾') matrixCell = '谨慎乐观';
+  else if (shortVerdict === '矛盾' && longVerdict === '偏利多') matrixCell = '震荡蓄力';
+  else if (shortVerdict === '矛盾' && longVerdict === '偏利空') matrixCell = '弱下跌';
+  else matrixCell = '观望';
+
+  // Update score bar
+  document.getElementById('score-short').textContent = `${shortBearish}利空/${shortBullish}利多 → ${shortVerdict}`;
+  document.getElementById('score-long').textContent = `${longBearish}利空/${longBullish}利多 → ${longVerdict}`;
+  document.getElementById('score-matrix-card').textContent = `矩阵：${matrixCell}`;
+  document.getElementById('verdict-box').style.display = 'block';
+
+  // Update score bar colors
+  const shortCard = document.getElementById('score-short-card');
+  const longCard = document.getElementById('score-long-card');
+  const matrixCard = document.getElementById('score-matrix-card');
+  shortCard.className = `score-item ${shortVerdict === '偏利空' ? 'bearish' : shortVerdict === '偏利多' ? 'bullish' : 'neutral'}`;
+  longCard.className = `score-item ${longVerdict === '偏利空' ? 'bearish' : longVerdict === '偏利多' ? 'bullish' : 'neutral'}`;
+  matrixCard.className = `score-item neutral`;
+
+  // Update matrix grid
+  const matIds = {
+    '有底的下跌': 'mat-a',
+    '震荡蓄力': 'mat-b',
+    '牛市': 'mat-c',
+    '熊市': 'mat-a',
+    '脆弱下跌': 'mat-a',
+    '反弹陷阱': 'mat-c',
+    '谨慎乐观': 'mat-c',
+    '弱下跌': 'mat-b',
+    '观望': 'mat-b',
+  };
+  // Remove active from all
+  document.querySelectorAll('.matrix-mini div').forEach(d => d.classList.remove('active'));
+  const targetId = matIds[matrixCell];
+  if (targetId) {
+    const el = document.getElementById(targetId);
+    if (el) {
+      el.classList.add('active');
+      el.textContent = matrixCell + ' ←';
+    }
+  }
+
+  document.getElementById('matrix-conclusion').textContent = `当前定位：短期${shortVerdict} × 长期${longVerdict} = ${matrixCell} | ${shortVerdict === '偏利空' && longVerdict === '偏利多' ? '有底的下跌，观察等底' : shortVerdict === '偏利多' && longVerdict === '偏利多' ? '趋势确立，可积极配置' : '信号矛盾，保持不动'}`;
+
+  // Count bottom signals
+  let bottomCount = 0;
+  for (const bs of BOTTOM_SIGNALS) {
+    if (bs.check() === 'yes') bottomCount++;
+  }
+  document.getElementById('matrix-conclusion').textContent += ` | 底部信号：${bottomCount}/5`;
+
+  return { shortVerdict, longVerdict, matrixCell, bottomCount };
+}
+
+function updateUI() {
+  renderAutoSignals();
+  renderSubjSignals();
+  renderBottomSignals();
+  const result = updateMatrix();
+
+  // Last updated
+  if (store.lastUpdated) {
+    const d = new Date(store.lastUpdated);
+    document.getElementById('last-updated').textContent = d.toLocaleString('zh-CN');
+    document.getElementById('status-dot').className = 'status-dot ok';
+  }
+
+  // Gold price
+  const goldData = store.autoSignals['GOLD'];
+  if (goldData) {
+    document.getElementById('gold-price').textContent = goldData.value;
+  }
+
+  renderHistory();
+}
+
+// ═══════════════════════════════════════════
+// REFRESH ALL
+// ═══════════════════════════════════════════
+async function refreshAll() {
+  const btn = document.getElementById('btn-refresh');
+  const spinner = document.getElementById('spinner-refresh');
+  btn.disabled = true;
+  spinner.style.display = 'inline-block';
+
+  let fetched = 0, failed = 0;
+
+  for (const sig of AUTO_SIGNALS) {
+    try {
+      const data = await sig.fetch();
+      if (data) {
+        store.autoSignals[sig.id] = data;
+        fetched++;
+      } else {
+        failed++;
+      }
+    } catch(e) {
+      failed++;
+    }
+  }
+
+  saveStore();
+  updateUI();
+
+  btn.disabled = false;
+  spinner.style.display = 'none';
+
+  showToast(`刷新完成：成功 ${fetched} 个，失败 ${failed} 个${failed > 0 ? '（失败的信号保留上次缓存值）' : ''}`);
+}
+
+// ═══════════════════════════════════════════
+// SUBJECTIVE CHANGE
+// ═══════════════════════════════════════════
+function onSubjChange(id, value) {
+  store.subjSignals[id] = value;
+  saveStore();
+  updateUI();
+}
+
+// ═══════════════════════════════════════════
+// SNAPSHOT
+// ═══════════════════════════════════════════
+function saveSnapshot() {
+  const result = updateMatrix();
+  const snapshots = loadSnapshots();
+
+  const goldData = store.autoSignals['GOLD'];
+  const month = new Date().toISOString().slice(0, 7); // 2026-06
+
+  // Ask for reflection
+  const reflection = prompt('本月反思（一句话，可选）：') || '';
+
+  snapshots.push({
+    month,
+    date: new Date().toISOString(),
+    goldPrice: goldData ? goldData.value : '--',
+    shortVerdict: result.shortVerdict,
+    longVerdict: result.longVerdict,
+    matrixCell: result.matrixCell,
+    bottomCount: result.bottomCount,
+    reflection,
+  });
+
+  // Keep last 24 months
+  if (snapshots.length > 24) snapshots.splice(0, snapshots.length - 24);
+
+  localStorage.setItem(SNAPSHOTS_KEY, JSON.stringify(snapshots));
+  renderHistory();
+  showToast(`✅ ${month} 快照已保存`);
+}
+
+function loadSnapshots() {
+  try {
+    const raw = localStorage.getItem(SNAPSHOTS_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch(e) { return []; }
+}
+
+function renderHistory() {
+  const tbody = document.getElementById('history-body');
+  const snapshots = loadSnapshots();
+  if (snapshots.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="9" style="color:var(--muted);padding:20px;">还没有保存过快照。</td></tr>';
+    return;
+  }
+  tbody.innerHTML = snapshots.reverse().map((s, i) => `
+    <tr>
+      <td><strong>${s.month}</strong></td>
+      <td>${s.goldPrice}</td>
+      <td>${s.shortVerdict}</td>
+      <td>${s.longVerdict}</td>
+      <td>${s.matrixCell}</td>
+      <td>${s.bottomCount}/5</td>
+      <td>${getAction(s.matrixCell)}</td>
+      <td style="max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${s.reflection}">${s.reflection || '--'}</td>
+      <td><button class="btn btn-outline btn-sm" onclick="deleteSnapshot(${snapshots.length - 1 - i})">删</button></td>
+    </tr>
+  `).join('');
+}
+
+function getAction(matrixCell) {
+  switch(matrixCell) {
+    case '牛市': return '可积极配置';
+    case '有底的下跌': return '小额定投/观察';
+    case '震荡蓄力': return '小额定投';
+    case '熊市': return '远离';
+    case '反弹陷阱': return '不追涨';
+    default: return '不动';
+  }
+}
+
+function deleteSnapshot(index) {
+  const snapshots = loadSnapshots();
+  snapshots.splice(index, 1);
+  localStorage.setItem(SNAPSHOTS_KEY, JSON.stringify(snapshots));
+  renderHistory();
+  showToast('快照已删除');
+}
+
+// ═══════════════════════════════════════════
+// TOAST
+// ═══════════════════════════════════════════
+function showToast(msg) {
+  const container = document.getElementById('toast-container');
+  const toast = document.createElement('div');
+  toast.className = 'toast';
+  toast.style.background = 'var(--gold)';
+  toast.textContent = msg;
+  container.appendChild(toast);
+  setTimeout(() => toast.remove(), 3000);
+}
+
+// ═══════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════
+loadStore();
+updateUI();
+
+// Auto-refresh if never loaded or older than 24h
+if (!store.lastUpdated || Date.now() - new Date(store.lastUpdated).getTime() > CACHE_TTL) {
+  // Don't auto-refresh on load - let user decide
+  // But show a hint
+  if (!store.lastUpdated) {
+    setTimeout(() => showToast('👋 首次使用，点击"刷新数据"获取最新行情'), 500);
+  }
+}
+
+console.log('🪙 黄金观测仪表盘已就绪');
+console.log('  自动信号: ' + AUTO_SIGNALS.map(s => s.id).join(', '));
+console.log('  主观信号: ' + SUBJ_SIGNALS.map(s => s.id).join(', '));
+console.log('  数据存储: localStorage (浏览器本地)');
+</script>
+</body>
+</html>
