@@ -428,7 +428,10 @@ const BOTTOM_SIGNALS = [
 // ═══════════════════════════════════════════
 // DATA FETCHING
 // ═══════════════════════════════════════════
+const PROXY = 'https://gold-watch-proxy.zilong-gold-predict.workers.dev/?url=';
 const CACHE_TTL = 24 * 60 * 60 * 1000; // 24 hours
+
+function viaProxy(rawUrl) { return PROXY + encodeURIComponent(rawUrl); }
 
 async function fetchFred(seriesId) {
   // Try cached first
@@ -439,8 +442,8 @@ async function fetchFred(seriesId) {
   try {
     const today = new Date().toISOString().slice(0,10);
     const weekAgo = new Date(Date.now() - 7*86400000).toISOString().slice(0,10);
-    const url = `https://fred.stlouisfed.org/graph/fredgraph.csv?id=${seriesId}&cosd=${weekAgo}&coed=${today}`;
-    const resp = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    const rawUrl = `https://fred.stlouisfed.org/graph/fredgraph.csv?id=${seriesId}&cosd=${weekAgo}&coed=${today}`;
+    const resp = await fetch(viaProxy(rawUrl), { signal: AbortSignal.timeout(8000) });
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     const text = await resp.text();
     const lines = text.trim().split('\n');
@@ -466,8 +469,8 @@ async function fetchFredCPI() {
 
   try {
     // Get last 13 months of CPI data for YoY calculation
-    const url = 'https://fred.stlouisfed.org/graph/fredgraph.csv?id=CPIAUCSL&cosd=2025-01-01&coed=2026-12-31';
-    const resp = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    const rawUrl = 'https://fred.stlouisfed.org/graph/fredgraph.csv?id=CPIAUCSL&cosd=2025-01-01&coed=2026-12-31';
+    const resp = await fetch(viaProxy(rawUrl), { signal: AbortSignal.timeout(8000) });
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     const text = await resp.text();
     const lines = text.trim().split('\n').filter(l => l && !l.startsWith('DATE,'));
@@ -507,8 +510,8 @@ async function fetchYahoo(symbol) {
   if (cached !== null) return cached;
 
   try {
-    const url = `https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?interval=1d&range=5d`;
-    const resp = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    const rawUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?interval=1d&range=5d`;
+    const resp = await fetch(viaProxy(rawUrl), { signal: AbortSignal.timeout(8000) });
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     const json = await resp.json();
     const result = json.chart?.result?.[0];
@@ -532,8 +535,8 @@ async function fetchFedWatch() {
   try {
     // Fetch 30-day Fed Funds futures from Yahoo Finance
     // ZQN26 is the July 2026 contract (first after June FOMC)
-    const url = 'https://query1.finance.yahoo.com/v8/finance/chart/ZQN26.CBT?interval=1d&range=5d';
-    const resp = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    const rawUrl = 'https://query1.finance.yahoo.com/v8/finance/chart/ZQN26.CBT?interval=1d&range=5d';
+    const resp = await fetch(viaProxy(rawUrl), { signal: AbortSignal.timeout(8000) });
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     const json = await resp.json();
     const price = json.chart?.result?.[0]?.meta?.regularMarketPrice;
