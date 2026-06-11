@@ -296,20 +296,19 @@ function saveStore() {
 // SIGNAL DEFINITIONS
 // ═══════════════════════════════════════════
 
-// Auto-fetch signal definitions
+// Auto-fetch signal definitions — all via Yahoo Finance (FRED blocked by Cloudflare IP)
 const AUTO_SIGNALS = [
   {
-    id: 'S1', name: '10年TIPS实际收益率', source: 'FRED DFII10',
+    id: 'S1', name: '10年期美债收益率', source: 'Yahoo ^TNX (替代TIPS，高度相关)',
     fetch: async () => {
-      const v = await fetchFred('DFII10');
+      const v = await fetchYahoo('^TNX');
       if (v === null) return null;
-      // >0.5% = bearish for gold
-      const dir = v > 1.5 ? 'bearish' : v > 0.5 ? 'neutral' : 'bullish';
+      const dir = v > 4.2 ? 'bearish' : v < 3.5 ? 'bullish' : 'neutral';
       return { value: v.toFixed(2) + '%', number: v, direction: dir, label: dir === 'bearish' ? '利空' : dir === 'bullish' ? '利多' : '中性' };
     }
   },
   {
-    id: 'S2', name: '美联储加息/降息概率', source: 'CME FedWatch (取加息概率)',
+    id: 'S2', name: '美联储加息/降息概率', source: 'CME FedWatch (联邦基金期货推算)',
     fetch: async () => {
       const v = await fetchFedWatch();
       if (v === null) return null;
@@ -318,16 +317,16 @@ const AUTO_SIGNALS = [
     }
   },
   {
-    id: 'S3', name: '美元指数 DXY', source: 'FRED DTWEXBGS',
+    id: 'S3', name: '美元指数 DXY', source: 'Yahoo DX-Y.NYB',
     fetch: async () => {
-      const v = await fetchFred('DTWEXBGS');
+      const v = await fetchYahoo('DX-Y.NYB');
       if (v === null) return null;
-      const dir = v > 130 ? 'bearish' : v < 115 ? 'bullish' : 'neutral';
+      const dir = v > 106 ? 'bearish' : v < 100 ? 'bullish' : 'neutral';
       return { value: v.toFixed(1), number: v, direction: dir, label: dir === 'bearish' ? '利空' : dir === 'bullish' ? '利多' : '中性' };
     }
   },
   {
-    id: 'S4', name: '布伦特原油', source: 'Yahoo Finance BZ=F',
+    id: 'S4', name: '布伦特原油', source: 'Yahoo BZ=F',
     fetch: async () => {
       const v = await fetchYahoo('BZ=F');
       if (v === null) return null;
@@ -336,25 +335,7 @@ const AUTO_SIGNALS = [
     }
   },
   {
-    id: 'S9', name: '美国CPI同比', source: 'FRED CPIAUCSL (计算YoY)',
-    fetch: async () => {
-      const v = await fetchFredCPI();
-      if (v === null) return null;
-      const dir = v > 3.5 ? 'bearish' : v < 2.5 ? 'bullish' : 'neutral';
-      return { value: v.toFixed(1) + '%', number: v, direction: dir, label: dir === 'bearish' ? '利空' : dir === 'bullish' ? '利多' : '中性' };
-    }
-  },
-  {
-    id: 'S10', name: '美国失业率', source: 'FRED UNRATE',
-    fetch: async () => {
-      const v = await fetchFred('UNRATE');
-      if (v === null) return null;
-      const dir = v > 5 ? 'bullish' : v < 3.8 ? 'bearish' : 'neutral';
-      return { value: v.toFixed(1) + '%', number: v, direction: dir, label: dir === 'bearish' ? '利空' : dir === 'bullish' ? '利多(逼转向)' : '中性' };
-    }
-  },
-  {
-    id: 'GOLD', name: '国际现货金价', source: 'Yahoo Finance GC=F',
+    id: 'GOLD', name: '国际现货金价', source: 'Yahoo GC=F',
     fetch: async () => {
       const v = await fetchYahoo('GC=F');
       if (v === null) return null;
@@ -363,17 +344,27 @@ const AUTO_SIGNALS = [
   },
 ];
 
-// Subjective signal definitions
+// Subjective signal definitions (dropdowns + number inputs)
 const SUBJ_SIGNALS = [
   {
-    id: 'S8', name: '美联储措辞', options: [
+    id: 'S9', name: '美国CPI同比 (%)', type: 'number', defaultValue: '4.2',
+    hint: '最新已知: 2026年5月 = 4.2%。每月中旬BLS发布后更新。',
+    getDirection: (v) => v > 3.5 ? 'bearish' : v < 2.5 ? 'bullish' : 'neutral'
+  },
+  {
+    id: 'S10', name: '美国失业率 (%)', type: 'number', defaultValue: '4.3',
+    hint: '最新已知: 2026年5月 = 4.3%。每月初BLS发布后更新。',
+    getDirection: (v) => v > 5 ? 'bullish' : v < 3.8 ? 'bearish' : 'neutral'
+  },
+  {
+    id: 'S8', name: '美联储措辞', type: 'select', options: [
       { value: 'hawkish', label: '🦅 偏鹰（提通胀风险/加息）', direction: 'bearish' },
       { value: 'neutral', label: '➖ 中性（观望/数据依赖）', direction: 'neutral' },
       { value: 'dovish', label: '🕊 偏鸽（提经济风险/暗示降息）', direction: 'bullish' },
     ]
   },
   {
-    id: 'S11', name: '全球黄金ETF资金流向', options: [
+    id: 'S11', name: '全球黄金ETF资金流向', type: 'select', options: [
       { value: 'outflow_heavy', label: '📉 大幅流出', direction: 'bearish' },
       { value: 'outflow_mild', label: '📉 小幅流出', direction: 'neutral' },
       { value: 'flat', label: '➖ 基本持平', direction: 'neutral' },
@@ -382,21 +373,21 @@ const SUBJ_SIGNALS = [
     ]
   },
   {
-    id: 'S12', name: '美伊冲突/霍尔木兹海峡', options: [
+    id: 'S12', name: '美伊冲突/霍尔木兹海峡', type: 'select', options: [
       { value: 'escalate', label: '🔥 升级（封锁/空袭加剧）', direction: 'bullish' },
       { value: 'steady', label: '➖ 僵持（维持现状）', direction: 'neutral' },
       { value: 'deescalate', label: '🤝 缓和（停火/复航）', direction: 'bearish' },
     ]
   },
   {
-    id: 'S13', name: '金砖/去美元化进展', options: [
+    id: 'S13', name: '金砖/去美元化进展', type: 'select', options: [
       { value: 'accelerate', label: '📈 加速（新结算安排/扩容）', direction: 'bullish' },
       { value: 'steady', label: '➖ 推进中（无重大新进展）', direction: 'bullish' },
       { value: 'stall', label: '📉 停滞（无实质进展）', direction: 'neutral' },
     ]
   },
   {
-    id: 'S15', name: '美债拍卖需求', options: [
+    id: 'S15', name: '美债拍卖需求', type: 'select', options: [
       { value: 'weak', label: '📉 疲弱（bid-to-cover低）', direction: 'bullish' },
       { value: 'normal', label: '➖ 正常', direction: 'neutral' },
       { value: 'strong', label: '📈 强劲（外资踊跃）', direction: 'bearish' },
@@ -432,77 +423,6 @@ const PROXY = 'https://gold-watch-proxy.zilong-gold-predict.workers.dev/?url=';
 const CACHE_TTL = 24 * 60 * 60 * 1000; // 24 hours
 
 function viaProxy(rawUrl) { return PROXY + encodeURIComponent(rawUrl); }
-
-async function fetchFred(seriesId) {
-  // Try cached first
-  const cacheKey = `fred_${seriesId}`;
-  const cached = getCache(cacheKey);
-  if (cached !== null) return cached;
-
-  try {
-    const today = new Date().toISOString().slice(0,10);
-    const weekAgo = new Date(Date.now() - 7*86400000).toISOString().slice(0,10);
-    const rawUrl = `https://fred.stlouisfed.org/graph/fredgraph.csv?id=${seriesId}&cosd=${weekAgo}&coed=${today}`;
-    const resp = await fetch(viaProxy(rawUrl), { signal: AbortSignal.timeout(8000) });
-    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-    const text = await resp.text();
-    const lines = text.trim().split('\n');
-    if (lines.length < 2) throw new Error('No data rows');
-    // Last line is the latest observation
-    const lastLine = lines[lines.length - 1];
-    const parts = lastLine.split(',');
-    const val = parseFloat(parts[1]);
-    if (isNaN(val)) throw new Error('NaN value');
-    setCache(cacheKey, val);
-    return val;
-  } catch(e) {
-    console.warn(`FRED ${seriesId}:`, e.message);
-    return null;
-  }
-}
-
-async function fetchFredCPI() {
-  // CPIAUCSL is monthly; compute YoY change
-  const cacheKey = 'fred_cpi_yoy';
-  const cached = getCache(cacheKey);
-  if (cached !== null) return cached;
-
-  try {
-    // Get last 13 months of CPI data for YoY calculation
-    const rawUrl = 'https://fred.stlouisfed.org/graph/fredgraph.csv?id=CPIAUCSL&cosd=2025-01-01&coed=2026-12-31';
-    const resp = await fetch(viaProxy(rawUrl), { signal: AbortSignal.timeout(8000) });
-    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-    const text = await resp.text();
-    const lines = text.trim().split('\n').filter(l => l && !l.startsWith('DATE,'));
-    if (lines.length < 13) throw new Error('Not enough CPI data');
-    // Each line: DATE,VALUE. Format: 2025-05-01,319.795
-    const data = lines.map(l => {
-      const [date, val] = l.split(',');
-      return { date: date.trim(), value: parseFloat(val) };
-    }).filter(d => !isNaN(d.value));
-
-    // Find pairs 12 months apart
-    // Sort by date
-    data.sort((a,b) => a.date.localeCompare(b.date));
-    // Take the last entry and the one ~12 months before
-    const last = data[data.length - 1];
-    const yearAgo = data.find(d => {
-      const dYear = parseInt(d.date.slice(0,4));
-      const dMonth = parseInt(d.date.slice(5,7));
-      const lYear = parseInt(last.date.slice(0,4));
-      const lMonth = parseInt(last.date.slice(5,7));
-      return (lYear - dYear) === 1 && dMonth === lMonth;
-    }) || data[data.length - 13]; // fallback: go back 13 entries
-
-    if (!yearAgo) throw new Error('No year-ago CPI');
-    const yoy = ((last.value - yearAgo.value) / yearAgo.value) * 100;
-    setCache(cacheKey, yoy);
-    return yoy;
-  } catch(e) {
-    console.warn('FRED CPI:', e.message);
-    return null;
-  }
-}
 
 async function fetchYahoo(symbol) {
   const cacheKey = `yahoo_${symbol}`;
@@ -627,19 +547,30 @@ function renderSubjSignals() {
   container.innerHTML = '';
 
   for (const sig of SUBJ_SIGNALS) {
-    const current = store.subjSignals[sig.id] || '';
+    const current = store.subjSignals[sig.id] || sig.defaultValue || '';
     const card = document.createElement('div');
     card.className = 'subj-card';
-    let optionsHtml = '<option value="">-- 请判断 --</option>';
-    for (const opt of sig.options) {
-      optionsHtml += `<option value="${opt.value}" ${current === opt.value ? 'selected' : ''}>${opt.label}</option>`;
+
+    if (sig.type === 'number') {
+      card.innerHTML = `
+        <label>${sig.id} · ${sig.name}</label>
+        <input type="number" step="0.1" value="${current}" placeholder="${sig.defaultValue}"
+          onchange="onSubjChange('${sig.id}', this.value)"
+          style="width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:6px;font-size:0.85em;font-family:inherit;background:#fafafa;">
+        <div style="font-size:0.7em;color:var(--muted);margin-top:3px;">${sig.hint || ''}</div>
+      `;
+    } else {
+      let optionsHtml = '<option value="">-- 请判断 --</option>';
+      for (const opt of (sig.options || [])) {
+        optionsHtml += `<option value="${opt.value}" ${current === opt.value ? 'selected' : ''}>${opt.label}</option>`;
+      }
+      card.innerHTML = `
+        <label>${sig.id} · ${sig.name}</label>
+        <select onchange="onSubjChange('${sig.id}', this.value)">
+          ${optionsHtml}
+        </select>
+      `;
     }
-    card.innerHTML = `
-      <label>${sig.id} · ${sig.name}</label>
-      <select onchange="onSubjChange('${sig.id}', this.value)">
-        ${optionsHtml}
-      </select>
-    `;
     container.appendChild(card);
   }
 
@@ -693,8 +624,8 @@ function updateMatrix() {
   let shortBullish = 0, shortBearish = 0, shortTotal = 0;
   let longBullish = 0, longBearish = 0, longTotal = 0;
 
-  // Short-term: S1-S4 auto + S8-S12, S15 subj
-  const shortIds = ['S1','S2','S3','S4','S9','S10'];
+  // Short-term: auto signals (S1-S4) + subjective (S8,S9,S10,S11,S12,S15)
+  const shortIds = ['S1','S2','S3','S4'];
   for (const id of shortIds) {
     const data = store.autoSignals[id];
     if (!data || data.direction === 'pending') continue;
@@ -702,27 +633,38 @@ function updateMatrix() {
     else if (data.direction === 'bearish') shortBearish++;
     shortTotal++;
   }
-  // Add subjective short-term signals
-  const subjShortIds = ['S8','S11','S12','S15'];
-  for (const id of subjShortIds) {
+  // Add subjective short-term signals (select type)
+  const subjShortSelectIds = ['S8','S11','S12','S15'];
+  for (const id of subjShortSelectIds) {
     const val = store.subjSignals[id];
     if (!val) continue;
     const sig = SUBJ_SIGNALS.find(s => s.id === id);
-    if (!sig) continue;
+    if (!sig || !sig.options) continue;
     const opt = sig.options.find(o => o.value === val);
     if (!opt) continue;
     if (opt.direction === 'bullish') shortBullish++;
     else if (opt.direction === 'bearish') shortBearish++;
     shortTotal++;
   }
+  // Add subjective short-term signals (number type: S9 CPI, S10 Unemployment)
+  for (const id of ['S9','S10']) {
+    const val = parseFloat(store.subjSignals[id]);
+    if (isNaN(val)) continue;
+    const sig = SUBJ_SIGNALS.find(s => s.id === id);
+    if (!sig || !sig.getDirection) continue;
+    const dir = sig.getDirection(val);
+    if (dir === 'bullish') shortBullish++;
+    else if (dir === 'bearish') shortBearish++;
+    shortTotal++;
+  }
 
-  // Long-term signals: S5, S6, S7, S13, S14
+  // Long-term signals: S5, S6, S7, S13, S14 — S5,6,7,14 default bullish; S13 subjective
   const longSubjIds = ['S13'];
   for (const id of longSubjIds) {
     const val = store.subjSignals[id];
     if (!val) continue;
     const sig = SUBJ_SIGNALS.find(s => s.id === id);
-    if (!sig) continue;
+    if (!sig || !sig.options) continue;
     const opt = sig.options.find(o => o.value === val);
     if (!opt) continue;
     if (opt.direction === 'bullish') longBullish++;
